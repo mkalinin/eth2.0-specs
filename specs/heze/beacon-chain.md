@@ -308,20 +308,23 @@ class ExecutionRequests(ProgressiveContainer):
 
 #### Modified `apply_pending_deposit`
 
-*Note*: Deposits that would create new validators with BLS withdrawal
-credentials are skipped without a refund, including deposits submitted before
-Heze. Top-ups to existing validators are unaffected.
+*Note*: Deposits queued from Heze onward that would create validators with BLS
+withdrawal credentials are skipped without a refund. Earlier deposits and
+top-ups are unaffected.
 
 ```python
 def apply_pending_deposit(state: BeaconState, deposit: PendingDeposit) -> None:
     """
-    Applies ``deposit`` to the ``state`` without creating validators with BLS withdrawal credentials.
+    Apply ``deposit`` using the withdrawal credential rules in effect at ``deposit.slot``.
     """
     validator_pubkeys = [validator.pubkey for validator in state.validators]
     if deposit.pubkey not in validator_pubkeys:
         # [New in Heze:EIP8365]
-        # Do not create validators with BLS withdrawal credentials
-        if deposit.withdrawal_credentials[:1] == BLS_WITHDRAWAL_PREFIX:
+        # Deposits queued from Heze onward cannot create validators with BLS withdrawal credentials
+        if (
+            compute_epoch_at_slot(deposit.slot) >= HEZE_FORK_EPOCH
+            and deposit.withdrawal_credentials[:1] == BLS_WITHDRAWAL_PREFIX
+        ):
             return
         # Verify the deposit signature (proof of possession) which is not checked by the deposit contract
         if is_valid_deposit_signature(

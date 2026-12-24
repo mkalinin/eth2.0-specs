@@ -1,5 +1,6 @@
 from eth_consensus_specs.test.context import (
     always_bls,
+    spec_configured_state_test,
     spec_state_test,
     with_all_phases_from_to,
     with_heze_and_later,
@@ -11,6 +12,34 @@ from eth_consensus_specs.test.helpers.deposits import (
 )
 from eth_consensus_specs.test.helpers.epoch_processing import run_epoch_processing_with
 from eth_consensus_specs.test.helpers.keys import pubkeys
+
+
+@with_all_phases_from_to(HEZE, IZAR)
+@spec_configured_state_test({"HEZE_FORK_EPOCH": 1}, activate_at_genesis=True)
+@always_bls
+def test_new_bls_withdrawal_credentials_at_fork_boundary(spec, state):
+    """Only the deposit queued before the first Heze slot creates a validator."""
+    fork_slot = spec.compute_start_slot_at_epoch(spec.config.HEZE_FORK_EPOCH)
+    state.slot = spec.compute_start_slot_at_epoch(spec.config.HEZE_FORK_EPOCH + 2)
+    state.finalized_checkpoint.epoch = spec.config.HEZE_FORK_EPOCH
+    first_index = len(state.validators)
+    for index, slot in enumerate((fork_slot - 1, fork_slot), start=first_index):
+        state.pending_deposits.append(
+            prepare_pending_deposit(
+                spec,
+                index,
+                spec.EFFECTIVE_BALANCE_INCREMENT,
+                withdrawal_credentials=spec.BLS_WITHDRAWAL_PREFIX + spec.sha256(pubkeys[index])[1:],
+                signed=True,
+                slot=slot,
+            )
+        )
+
+    yield from run_epoch_processing_with(spec, state, "process_pending_deposits")
+
+    assert state.pending_deposits == spec.PendingDeposits()
+    assert len(state.validators) == first_index + 1
+    assert state.validators[first_index].pubkey == pubkeys[first_index]
 
 
 @with_heze_and_later

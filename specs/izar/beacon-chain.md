@@ -2382,13 +2382,18 @@ def apply_pending_deposit(state: BeaconState, deposit: PendingDeposit) -> None:
 ```diff
  def apply_pending_deposit(state: BeaconState, deposit: PendingDeposit) -> None:
      """
-     Applies ``deposit`` to the ``state`` without creating validators with BLS withdrawal credentials.
+-    Apply ``deposit`` using the withdrawal credential rules in effect at ``deposit.slot``.
++    Applies ``deposit`` to the ``state`` without creating validators with BLS withdrawal credentials.
      """
 +    pubkey = compute_deposit_pubkey(deposit.pubkey, deposit.withdrawal_credentials)
      validator_pubkeys = [validator.pubkey for validator in state.validators]
 -    if deposit.pubkey not in validator_pubkeys:
+-        if (
+-            compute_epoch_at_slot(deposit.slot) >= HEZE_FORK_EPOCH
+-            and deposit.withdrawal_credentials[:1] == BLS_WITHDRAWAL_PREFIX
+-        ):
 +    if pubkey not in validator_pubkeys:
-         if deposit.withdrawal_credentials[:1] == BLS_WITHDRAWAL_PREFIX:
++        if deposit.withdrawal_credentials[:1] == BLS_WITHDRAWAL_PREFIX:
              return
 -        if is_valid_deposit_signature(
 -            deposit.pubkey, deposit.withdrawal_credentials, deposit.amount, deposit.signature
